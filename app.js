@@ -368,6 +368,7 @@ const els = {
   testingCount: document.querySelector("#testingCount"),
   readyCount: document.querySelector("#readyCount"),
   pendingShipmentCount: document.querySelector("#pendingShipmentCount"),
+  paidPendingRepairCount: document.querySelector("#paidPendingRepairCount"),
   pendingSendCount: document.querySelector("#pendingSendCount"),
   finishedCount: document.querySelector("#finishedCount"),
   testStatusCount: document.querySelector("#testStatusCount"),
@@ -387,6 +388,12 @@ const els = {
   categoryFilterMenu: document.querySelector("#categoryFilterMenu"),
   modelFilter: document.querySelector("#modelFilter"),
   regionFilter: document.querySelector("#regionFilter"),
+  regionFilterPicker: document.querySelector("#regionFilterPicker"),
+  regionFilterToggle: document.querySelector("#regionFilterToggle"),
+  regionFilterMenu: document.querySelector("#regionFilterMenu"),
+  regionFilterSearch: document.querySelector("#regionFilterSearch"),
+  regionFilterOptions: document.querySelector("#regionFilterOptions"),
+  regionFilterEmpty: document.querySelector("#regionFilterEmpty"),
   areaFilter: document.querySelector("#areaFilter"),
   repairDecisionFilter: document.querySelector("#repairDecisionFilter"),
   dateFrom: document.querySelector("#dateFrom"),
@@ -550,7 +557,7 @@ if (linkingPreviewMode) {
 }
 let currentView = "repair";
 let submissionStatusFilter = "";
-let progressIncompleteFilter = false;
+let repairProgressFilter = "";
 let areaData = null;
 let appliedSubmissionSnapshot = null;
 let appliedSubmissionId = "";
@@ -5315,6 +5322,74 @@ function applyViewFromHash() {
 
 function updateDynamicFilterOptions() {
   updateFilterOptions(els.regionFilter, records.map((record) => record.region));
+  els.regionFilterToggle.textContent = els.regionFilter.selectedOptions[0].textContent;
+  if (!els.regionFilterMenu.hidden) renderRegionFilterOptions();
+}
+
+function renderRegionFilterOptions() {
+  const query = els.regionFilterSearch.value.trim().toLowerCase();
+  const options = Array.from(els.regionFilter.options)
+    .filter((option) => option.textContent.toLowerCase().includes(query))
+    .map((option) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "checkbox-select-option region-filter-option";
+      button.dataset.region = option.value;
+      button.textContent = option.textContent;
+      button.setAttribute("aria-pressed", String(option.selected));
+      button.classList.toggle("is-selected", option.selected);
+      return button;
+    });
+  els.regionFilterOptions.replaceChildren(...options);
+  els.regionFilterEmpty.hidden = options.length > 0;
+}
+
+function closeRegionFilterPicker() {
+  els.regionFilterMenu.hidden = true;
+  els.regionFilterToggle.setAttribute("aria-expanded", "false");
+}
+
+function bindRegionFilterPicker() {
+  els.regionFilterToggle.addEventListener("click", () => {
+    if (!els.regionFilterMenu.hidden) {
+      closeRegionFilterPicker();
+      return;
+    }
+    els.regionFilterSearch.value = "";
+    renderRegionFilterOptions();
+    els.regionFilterMenu.hidden = false;
+    els.regionFilterToggle.setAttribute("aria-expanded", "true");
+    els.regionFilterSearch.focus();
+  });
+  els.regionFilterSearch.addEventListener("input", renderRegionFilterOptions);
+  els.regionFilterOptions.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-region]");
+    if (!button) return;
+    els.regionFilter.value = button.dataset.region;
+    closeRegionFilterPicker();
+    els.regionFilterToggle.focus();
+    els.regionFilter.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  els.regionFilterPicker.addEventListener("keydown", (event) => {
+    if (event.isComposing || els.regionFilterMenu.hidden) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeRegionFilterPicker();
+      els.regionFilterToggle.focus();
+    }
+    if (event.key === "Enter" && event.target === els.regionFilterSearch) {
+      event.preventDefault();
+      els.regionFilterOptions.querySelector("button")?.click();
+    }
+  });
+  els.regionFilterPicker.addEventListener("focusout", (event) => {
+    if (event.relatedTarget && !els.regionFilterPicker.contains(event.relatedTarget)) {
+      closeRegionFilterPicker();
+    }
+  });
+  document.addEventListener("click", (event) => {
+    if (!els.regionFilterPicker.contains(event.target)) closeRegionFilterPicker();
+  });
 }
 
 function updateFilterOptions(select, values) {
@@ -5347,6 +5422,15 @@ function isProgressIncompleteRecord(record) {
   return getCustomerProgressState(submission, record).currentIndex < CUSTOMER_PROGRESS_STEPS.length - 1;
 }
 
+function isPaidPendingRepairRecord(record, submission) {
+  if (!submission || record.repairDecision === "放弃维修") return false;
+  if (["今天需要寄", "已寄出", "邮寄并结束"].includes(record.finalStatus)) return false;
+
+  const { currentIndex, events } = getCustomerProgressState(submission, record);
+  const payment = events.find((event) => event.stepIndex === 5);
+  return currentIndex <= 6 && Boolean(payment) && !isNoRepairProgressEvent(payment);
+}
+
 function applyFilters() {
   const filters = getFilters();
   filteredRecords = records.filter((record) => {
@@ -5360,7 +5444,8 @@ function applyFilters() {
 
     return (
       (!filters.search || text.includes(filters.search)) &&
-      (!progressIncompleteFilter || isProgressIncompleteRecord(record)) &&
+      (repairProgressFilter !== "incomplete" || isProgressIncompleteRecord(record)) &&
+      (repairProgressFilter !== "paid-pending-repair" || isPaidPendingRepairRecord(record, linkedSubmission)) &&
       (!filters.warranty || normalizeWarrantyStatus(record.warrantyStatus) === filters.warranty) &&
       (!filters.status || record.finalStatus === filters.status) &&
       (!filters.ownership || record.faultOwnership === filters.ownership) &&
@@ -5384,6 +5469,7 @@ function updateStats() {
   els.testingCount.textContent = stats.repairing;
   els.readyCount.textContent = stats.sendToday;
   els.pendingShipmentCount.textContent = stats.pendingShipment;
+  els.paidPendingRepairCount.textContent = stats.paidPendingRepair;
   els.pendingSendCount.textContent = stats.pendingSend;
   els.finishedCount.textContent = stats.returningFactory;
   els.testStatusCount.textContent = stats.testing;
@@ -5396,11 +5482,13 @@ function updateStats() {
 function getRepairStats() {
   const reviewedSubmissionIds = getReviewedSubmissionIds();
   const unrepairedSubmissions = getUnrepairedSubmissions(reviewedSubmissionIds);
+  const submissionsById = new Map(customerSubmissions.map((submission) => [submission.id, submission]));
   return {
     total: records.length,
     repairing: records.filter((record) => record.finalStatus === "维修中").length,
     sendToday: records.filter((record) => record.finalStatus === "今天需要寄").length,
     pendingShipment: records.filter((record) => record.finalStatus === "已修未付费").length,
+    paidPendingRepair: records.filter((record) => isPaidPendingRepairRecord(record, submissionsById.get(record.submissionId))).length,
     pendingSend: records.filter((record) => record.finalStatus === "已寄出").length,
     returningFactory: records.filter((record) => record.finalStatus === "返厂中").length,
     testing: records.filter((record) => record.finalStatus === "测试中").length,
@@ -5420,14 +5508,14 @@ function updateMetricCards() {
     const isRepairActive =
       currentView === "repair" &&
       target === "repair" &&
-      !progressIncompleteFilter &&
+      !repairProgressFilter &&
       !card.dataset.metricProgress &&
       (els.statusFilter.value || "") === (card.dataset.metricStatus || "");
     const isProgressActive =
       currentView === "repair" &&
       target === "repair" &&
-      card.dataset.metricProgress === "incomplete" &&
-      progressIncompleteFilter;
+      Boolean(repairProgressFilter) &&
+      card.dataset.metricProgress === repairProgressFilter;
     const isSubmissionActive =
       currentView === "submissions" &&
       target === "submissions" &&
@@ -6662,6 +6750,8 @@ function renderSubmissionIdCell(submission, linkedRecord) {
 }
 
 function renderTable() {
+  applyFilters();
+  updateStats();
   els.recordsBody.innerHTML = filteredRecords
     .map(
       (record) => `
@@ -6704,8 +6794,6 @@ function renderTable() {
 
 function render() {
   updateDynamicFilterOptions();
-  applyFilters();
-  updateStats();
   renderTable();
   renderSubmissions();
   if (currentView === "analytics") renderAnalytics();
@@ -7733,7 +7821,7 @@ async function deleteRecord(id) {
 }
 
 function clearRepairFilters(status = "") {
-  progressIncompleteFilter = false;
+  repairProgressFilter = "";
   els.searchInput.value = "";
   els.warrantyFilter.value = "";
   els.statusFilter.value = status;
@@ -7743,6 +7831,7 @@ function clearRepairFilters(status = "") {
   closeCategoryFilterPicker();
   els.modelFilter.value = "";
   els.regionFilter.value = "";
+  closeRegionFilterPicker();
   els.areaFilter.value = "";
   els.repairDecisionFilter.value = "";
   els.dateFrom.value = "";
@@ -7770,10 +7859,10 @@ function applyMetricShortcut(card) {
   history.replaceState(history.state, "", `${location.pathname}${location.search}`);
   setView("repair");
   clearRepairFilters(card.dataset.metricStatus || "");
-  progressIncompleteFilter = card.dataset.metricProgress === "incomplete";
+  repairProgressFilter = card.dataset.metricProgress || "";
   render();
-  if (progressIncompleteFilter) {
-    showToast("已跳到进度未完成数据");
+  if (repairProgressFilter) {
+    showToast(`已跳到${card.querySelector("span").textContent}数据`);
     return;
   }
   showToast(card.dataset.metricStatus ? `已跳到${displayFinalStatus(card.dataset.metricStatus)}数据` : "已跳到全部维修记录");
@@ -8676,6 +8765,7 @@ function showToast(message) {
 
 function bindEvents() {
   bindDialogScrollLock();
+  bindRegionFilterPicker();
   [els.categoryFilterMenu, els.faultCategoryMenu, els.accessoryPartsMenu].forEach(bindContainedMenuScroll);
 
   ["input", "change"].forEach((eventName) => {

@@ -368,7 +368,7 @@ body.submissions-view .submissions-header-tips {
 
 @media (min-width: 761px) {
   .stats-grid {
-    grid-template-columns: repeat(9, minmax(0, 1fr));
+    grid-template-columns: repeat(10, minmax(0, 1fr));
     gap: 8px;
   }
 
@@ -388,6 +388,12 @@ body.submissions-view .submissions-header-tips {
   .metric strong {
     margin-top: 6px;
     font-size: 26px;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 839px) {
+  .stats-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 
@@ -923,6 +929,31 @@ select[multiple] {
   width: 18px;
   height: 18px;
   accent-color: var(--accent);
+}
+
+.region-filter-menu {
+  max-height: none;
+}
+
+.region-filter-options {
+  max-height: 195px;
+  margin-top: 6px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.region-filter-option {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.region-filter-empty {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 textarea {

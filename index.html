@@ -28,7 +28,7 @@
         document.documentElement.classList.add("auth-gate-active");
       }
     </script>
-    <link rel="stylesheet" href="styles.css?v=20261113-express-selection">
+    <link rel="stylesheet" href="styles.css?v=20261126-paid-repair">
   </head>
   <body>
     <section class="login-gate" id="loginGate" aria-labelledby="loginGateTitle">
@@ -91,6 +91,10 @@
         <button class="metric" type="button" data-metric-target="repair" data-metric-status="已修未付费" aria-pressed="false">
           <span>已修未付费</span>
           <strong id="pendingShipmentCount">0</strong>
+        </button>
+        <button class="metric" type="button" data-metric-target="repair" data-metric-progress="paid-pending-repair" aria-pressed="false">
+          <span>已付费待修</span>
+          <strong id="paidPendingRepairCount">0</strong>
         </button>
         <button class="metric" type="button" data-metric-target="repair" data-metric-status="已寄出" aria-pressed="false">
           <span>待寄出</span>
@@ -164,10 +168,19 @@
           </select>
         </div>
         <div class="field">
-          <label for="regionFilter">地区</label>
-          <select id="regionFilter">
+          <label id="regionFilterLabel" for="regionFilterToggle">地区</label>
+          <select id="regionFilter" hidden>
             <option value="">全部</option>
           </select>
+          <div class="checkbox-select" id="regionFilterPicker">
+            <button class="checkbox-select-button" id="regionFilterToggle" type="button"
+              aria-labelledby="regionFilterLabel regionFilterToggle" aria-controls="regionFilterMenu" aria-expanded="false">全部</button>
+            <div class="checkbox-select-menu region-filter-menu" id="regionFilterMenu" hidden>
+              <input id="regionFilterSearch" type="search" placeholder="搜索地区" aria-label="搜索地区" autocomplete="off">
+              <div class="region-filter-options" id="regionFilterOptions"></div>
+              <p class="region-filter-empty" id="regionFilterEmpty" role="status" hidden>没有找到匹配的地区</p>
+            </div>
+          </div>
         </div>
         <div class="field">
           <label for="areaFilter">区域</label>
@@ -1024,6 +1037,6 @@
 
     <script src="area-data.js"></script>
     <script src="street-data.js?v=20260807" async></script>
-    <script src="app.js?v=20261117-gmt-no-wifi"></script>
+    <script src="app.js?v=20261126-paid-repair"></script>
   </body>
 </html>
